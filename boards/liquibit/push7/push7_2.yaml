@@ -1,0 +1,22 @@
+identifier: push7@2
+name: LiQuiBit PUSH7 (rev. 2)
+type: mcu
+arch: arm
+toolchain:
+  - zephyr
+  - gnuarmemb
+ram: 20
+flash: 192
+supported:
+  - adc
+  - counter
+  - eeprom
+  - gpio
+  - i2c
+  - spi
+  - watchdog
+testing:
+  ignore_tags:
+    - net
+    - bluetooth
+vendor: liquibit

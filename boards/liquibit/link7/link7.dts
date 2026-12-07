@@ -1,0 +1,153 @@
+/*
+ * Copyright (c) 2026 LiQuiBit
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/dts-v1/;
+#include <murata/cmwx1zzabz.dtsi>
+#include <zephyr/dt-bindings/adc/adc.h>
+#include <zephyr/dt-bindings/input/input-event-codes.h>
+
+/ {
+	model = "LiQuiBit LINK7";
+	compatible = "liquibit,link7";
+
+	chosen {
+		zephyr,console = &usart2;
+		zephyr,shell-uart = &usart2;
+		zephyr,sram = &sram0;
+		zephyr,flash = &flash0;
+		zephyr,sub-iot-eeprom = &eeprom;
+		zephyr,system-timer = &lptim1;
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		led: led_0 {
+			gpios = <&gpiob 8 GPIO_ACTIVE_HIGH>;
+			label = "LED";
+		};
+	};
+
+	gpio_keys {
+		compatible = "gpio-keys";
+
+		button: button_0 {
+			gpios = <&gpiob 15 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;
+			label = "Button";
+			zephyr,code = <INPUT_KEY_0>;
+		};
+	};
+
+	/* Battery voltage, measured through a 10 kOhm / 6.04 kOhm divider */
+	vbatt: vbatt {
+		compatible = "voltage-divider";
+		io-channels = <&adc1 5>;
+		output-ohms = <10000>;
+		full-ohms = <(10000 + 6040)>;
+	};
+
+	aliases {
+		led0 = &led;
+		lora0 = &lora;
+		sw0 = &button;
+		watchdog0 = &iwdg;
+	};
+};
+
+&usart2 {
+	pinctrl-0 = <&usart2_tx_pa2 &usart2_rx_pa3>;
+	pinctrl-names = "default";
+	current-speed = <115200>;
+	status = "okay";
+};
+
+&lora {
+	/*
+	 * Only DIO0 to DIO3 are used: PA4 and PA5, also wired to DIO5 and DIO4
+	 * inside the module, are used for other functions on this board.
+	 */
+	dio-gpios = <&gpiob 4 (GPIO_PULL_DOWN | GPIO_ACTIVE_HIGH)>,
+		    <&gpiob 1 (GPIO_PULL_DOWN | GPIO_ACTIVE_HIGH)>,
+		    <&gpiob 0 (GPIO_PULL_DOWN | GPIO_ACTIVE_HIGH)>,
+		    <&gpioc 13 (GPIO_PULL_DOWN | GPIO_ACTIVE_HIGH)>;
+	tcxo-power-gpios = <&gpioh 1 GPIO_ACTIVE_HIGH>;
+	power-amplifier-output = "pa-boost";
+};
+
+&adc1_common {
+	st,adc-clock-source = "SYNC";
+	st,adc-prescaler = <2>;
+	/* Analog supply of the board */
+	vref-mv = <2700>;
+	status = "okay";
+};
+
+&adc1 {
+	pinctrl-0 = <&adc_in5_pa5>;
+	pinctrl-names = "default";
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+
+	channel@5 {
+		reg = <5>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME(ADC_ACQ_TIME_TICKS, 161)>;
+		zephyr,resolution = <12>;
+		zephyr,oversampling = <8>;
+	};
+};
+
+/* 32 MHz system clock from the HSI through the PLL */
+&clk_hsi {
+	status = "okay";
+};
+
+&pll {
+	div = <2>;
+	mul = <4>;
+	clocks = <&clk_hsi>;
+	status = "okay";
+};
+
+&rcc {
+	clocks = <&pll>;
+	clock-frequency = <DT_FREQ_M(32)>;
+	ahb-prescaler = <1>;
+	apb1-prescaler = <1>;
+	apb2-prescaler = <1>;
+};
+
+&rtc {
+	clocks = <&rcc STM32_CLOCK(APB1, 28)>,
+		 <&rcc STM32_SRC_LSE RTC_SEL(1)>;
+	status = "okay";
+};
+
+&rng {
+	status = "okay";
+};
+
+&eeprom {
+	status = "okay";
+};
+
+/* Medium high drive, as RCC_LSEDRIVE_MEDIUMHIGH of the Sub-IoT platforms */
+&clk_lse {
+	driving-capability = <2>;
+};
+
+/* Low power system timer, clocked by the LSE, which keeps running in STOP mode */
+&lptim1 {
+	clocks = <&rcc STM32_CLOCK(APB1, 31)>,
+		 <&rcc STM32_SRC_LSE LPTIM1_SEL(3)>;
+	status = "okay";
+};
+
+&iwdg {
+	status = "okay";
+};

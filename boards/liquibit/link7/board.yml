@@ -1,0 +1,6 @@
+board:
+  name: link7
+  full_name: LINK7
+  vendor: liquibit
+  socs:
+    - name: stm32l072xx

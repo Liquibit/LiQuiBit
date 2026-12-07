@@ -1,0 +1,21 @@
+identifier: link7
+name: LiQuiBit LINK7
+type: mcu
+arch: arm
+toolchain:
+  - zephyr
+  - gnuarmemb
+ram: 20
+flash: 192
+supported:
+  - adc
+  - counter
+  - eeprom
+  - gpio
+  - spi
+  - watchdog
+testing:
+  ignore_tags:
+    - net
+    - bluetooth
+vendor: liquibit

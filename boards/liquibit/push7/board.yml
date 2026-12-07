@@ -1,0 +1,13 @@
+board:
+  name: push7
+  full_name: PUSH7
+  vendor: liquibit
+  revision:
+    format: number
+    default: "3"
+    exact: true
+    revisions:
+      - name: "2"
+      - name: "3"
+  socs:
+    - name: stm32l072xx
