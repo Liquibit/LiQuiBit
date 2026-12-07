@@ -1,0 +1,71 @@
+# Copyright (c) 2026 LiQuiBit
+# SPDX-License-Identifier: Apache-2.0
+
+menuconfig LIQUIBIT_D7_NODE
+	bool "LiQuiBit DASH7 sensor node framework"
+	depends on SUB_IOT
+	depends on INPUT
+	depends on GPIO
+	depends on SENSOR
+	help
+	  Code shared by the LiQuiBit DASH7 sensor applications: transmission
+	  queue, network manager, status LED, buttons, battery measurement and
+	  the button, device state and state machine D7AP files.
+
+if LIQUIBIT_D7_NODE
+
+config LIQUIBIT_QUEUE_BUFFER_SIZE
+	int "Transmission queue buffer size"
+	default 256
+	range 16 4096
+	help
+	  Number of bytes reserved for the content of the files waiting to be
+	  transmitted. The original bare-metal application reserved 20 slots
+	  of 100 bytes (2000 bytes), but the files are at most 16 bytes long
+	  and the STM32L072 only has 20 KiB of RAM, so the queue stores the
+	  files back to back in a smaller buffer.
+
+config LIQUIBIT_QUEUE_MAX_FILES
+	int "Maximum number of queued files"
+	default 20
+	range 1 255
+	help
+	  Maximum number of files waiting to be transmitted.
+
+config LIQUIBIT_QUEUE_MAX_RETRIES
+	int "Maximum number of retransmissions"
+	default 5
+	range 0 255
+	help
+	  Number of times the transmission of a file is retried before the
+	  file is dropped.
+
+config LIQUIBIT_NETWORK_TIMEOUT_MS
+	int "Transmission timeout in milliseconds"
+	default 10000
+	range 1000 600000
+	help
+	  Time after which a transmission without completion is aborted.
+
+config LIQUIBIT_SENSOR_WORKQ_STACK_SIZE
+	int "Sensor work queue stack size"
+	default 2048 if 64BIT
+	default 768
+	help
+	  Stack size of the work queue thread reading the sensors and the
+	  battery voltage.
+
+config LIQUIBIT_SENSOR_WORKQ_PRIORITY
+	int "Sensor work queue priority"
+	default 10
+	help
+	  Priority of the work queue thread reading the sensors and the battery
+	  voltage. The default preemptible priority lets the Sub-IoT thread and
+	  the system work queue run while a sensor read waits for its
+	  conversion.
+
+module = LIQUIBIT
+module-str = LiQuiBit
+source "subsys/logging/Kconfig.template.log_config"
+
+endif # LIQUIBIT_D7_NODE
