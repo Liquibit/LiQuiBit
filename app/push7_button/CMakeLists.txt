@@ -1,0 +1,17 @@
+# Copyright (c) 2026 LiQuiBit
+# SPDX-License-Identifier: Apache-2.0
+
+cmake_minimum_required(VERSION 3.20.0)
+
+find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
+project(push7_button)
+
+target_sources(app PRIVATE
+  src/main.c
+  src/hall_effect_file.c
+  src/humidity_file.c
+  src/light_file.c
+  src/pir_file.c
+  src/pyd1598.c
+  src/sensor_manager.c
+)
