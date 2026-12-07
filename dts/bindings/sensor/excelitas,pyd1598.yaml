@@ -1,0 +1,41 @@
+# Copyright (c) 2026 LiQuiBit
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  Excelitas PYD 1598 DigiPyro low power passive infrared motion detector.
+
+  The detector is configured by shifting a 25-bit configuration word into
+  the SERIN pin. In wake-up mode, it drives the DOCI (direct link) pin high
+  when it detects motion. The host clears the event by driving DOCI low.
+
+  Example:
+
+    pir {
+      compatible = "excelitas,pyd1598";
+      serin-gpios = <&gpiob 12 GPIO_ACTIVE_HIGH>;
+      doci-gpios = <&gpiob 14 GPIO_ACTIVE_HIGH>;
+      supply-gpios = <&gpiob 13 GPIO_ACTIVE_HIGH>;
+    };
+
+compatible: "excelitas,pyd1598"
+
+include: base.yaml
+
+properties:
+  serin-gpios:
+    type: phandle-array
+    required: true
+    description: |
+      GPIO connected to the SERIN (serial configuration input) pin.
+
+  doci-gpios:
+    type: phandle-array
+    required: true
+    description: |
+      GPIO connected to the DOCI (direct link) pin. The pin is used both as
+      an interrupt input and as an output to clear motion events.
+
+  supply-gpios:
+    type: phandle-array
+    description: |
+      GPIO that switches the supply of the detector, if any.

@@ -1,0 +1,7 @@
+# Device tree binding vendor prefix registry for the LiQuiBit module.
+#
+# Each entry is a prefix used in compatible strings, a tab, and a
+# description of the vendor.
+
+excelitas	Excelitas Technologies Corp.
+liquibit	LiQuiBit

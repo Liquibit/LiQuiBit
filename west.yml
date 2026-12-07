@@ -1,0 +1,35 @@
+# Copyright (c) 2026 LiQuiBit
+# SPDX-License-Identifier: Apache-2.0
+
+# West manifest of the LiQuiBit workspace application. Initialize a
+# workspace with:
+#
+#   west init -m https://github.com/LiQuiBit/LiQuiBit --mr zephyr liquibit-workspace
+#   cd liquibit-workspace
+#   west update
+
+manifest:
+  self:
+    path: LiQuiBit
+
+  remotes:
+    - name: liquibit
+      url-base: https://github.com/LiQuiBit
+
+  projects:
+    # Zephyr with the Sub-IoT module integration, until it is merged upstream
+    - name: zephyr
+      remote: liquibit
+      revision: sub-iot
+      import:
+        # Only the modules needed by the STM32L0 based LiQuiBit boards
+        name-allowlist:
+          - cmsis_6
+          - hal_stm32
+
+    - name: sub-iot
+      remote: liquibit
+      repo-path: Sub-IoT-Stack
+      # Same revision as in submanifests/optional.yaml of Zephyr
+      revision: e23fa12e7afd3bb3e9695001f27cc799f368c7c0
+      path: modules/lib/sub-iot

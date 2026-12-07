@@ -1,0 +1,32 @@
+# Copyright (c) 2026 LiQuiBit
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  Digital hall effect switch, as fitted on LiQuiBit sensor boards. The
+  output follows the presence of a magnetic field. The switch can have a
+  switched supply.
+
+  Example:
+
+    hall {
+      compatible = "liquibit,hall-switch";
+      out-gpios = <&gpioa 2 GPIO_ACTIVE_HIGH>;
+      supply-gpios = <&gpiob 2 GPIO_ACTIVE_HIGH>;
+    };
+
+compatible: "liquibit,hall-switch"
+
+include: base.yaml
+
+properties:
+  out-gpios:
+    type: phandle-array
+    required: true
+    description: |
+      GPIO connected to the output of the switch. The pin is active when a
+      magnetic field is detected.
+
+  supply-gpios:
+    type: phandle-array
+    description: |
+      GPIO that switches the supply of the switch, if any.
