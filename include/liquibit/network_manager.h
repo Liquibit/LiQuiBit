@@ -73,7 +73,7 @@ enum network_manager_state network_manager_get_state(void);
 /**
  * @brief Set the transmission power.
  *
- * Changes the EIRP of the first sub-band of access class 0.
+ * Changes the EIRP of the first sub-band of access profile 0.
  *
  * @param tx_power Power in dBm.
  */

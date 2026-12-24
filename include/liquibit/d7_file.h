@@ -6,7 +6,7 @@
 
 /**
  * @file
- * @brief Helpers for the D7AP files of the LiQuiBit applications.
+ * @brief Helpers for the D7A files of the LiQuiBit applications.
  *
  * Every sensor of an application has a volatile data file, transmitted when
  * it is written, and a permanent configuration file that can be changed over

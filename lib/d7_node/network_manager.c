@@ -121,7 +121,7 @@ static void on_alp_command_result_cb(alp_command_t *alp_command,
 		d7ap_session_result_t *d7_result =
 			(d7ap_session_result_t *)origin_itf_status->itf_status;
 
-		LOG_DBG("Response received, link budget %u dB", d7_result->rx_level);
+		LOG_DBG("Response received, link budget %u dB", d7_result->link_budget);
 	}
 }
 
@@ -191,14 +191,14 @@ void network_manager_set_tx_power(uint8_t tx_power)
 {
 	dae_access_profile_t access_profile;
 
-	/* All messages are sent on access class 0, the power is its EIRP */
+	/* All messages are sent with access profile 0 (file 0x20), the power is its EIRP */
 	if (d7ap_fs_read_access_class(0, &access_profile) != 0) {
-		LOG_ERR("Cannot read access class 0");
+		LOG_ERR("Cannot read access profile 0");
 		return;
 	}
 
 	access_profile.subbands[0].eirp = (int8_t)tx_power;
 	if (d7ap_fs_write_access_class(0, &access_profile) != 0) {
-		LOG_ERR("Cannot write access class 0");
+		LOG_ERR("Cannot write access profile 0");
 	}
 }
