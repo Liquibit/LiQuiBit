@@ -43,7 +43,6 @@ LOG_MODULE_DECLARE(push7_button, LOG_LEVEL_INF);
 #define MODE_WAKE_UP 2
 
 /* Timings in microseconds */
-#define SERIN_PULSE_US     1
 #define SERIN_DATA_HOLD_US 100
 #define SERIN_LATCH_US     600
 #define DOCI_CLEAR_US      500
@@ -72,15 +71,18 @@ static uint32_t build_config(uint8_t filter_source, uint8_t window_time, uint8_t
 	       FIELD_PREP(CONF_THRESHOLD, threshold);
 }
 
+/*
+ * The low and high pulses that clock a bit in have to last 200 ns to 2 us. The time between two
+ * calls of the GPIO driver is within that range on the STM32L0. k_busy_wait() is not usable: the
+ * system timer runs on the 32768 Hz LSE, so its shortest wait takes about 30 us.
+ */
 static void write_config(uint32_t config)
 {
 	for (int bit = CONF_BITS - 1; bit >= 0; bit--) {
 		unsigned int key = irq_lock();
 
 		(void)gpio_pin_set_dt(&serin, 0);
-		k_busy_wait(SERIN_PULSE_US);
 		(void)gpio_pin_set_dt(&serin, 1);
-		k_busy_wait(SERIN_PULSE_US);
 		(void)gpio_pin_set_dt(&serin, (int)((config >> bit) & 1U));
 		k_busy_wait(SERIN_DATA_HOLD_US);
 
