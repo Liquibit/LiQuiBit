@@ -26,10 +26,12 @@ manifest:
         name-allowlist:
           - cmsis_6
           - hal_stm32
+          # Not used, but the LoRa drivers of Zephyr select symbols it defines
+          - loramac-node
 
     - name: sub-iot
       remote: liquibit
       repo-path: Sub-IoT-Stack
       # Same revision as in submanifests/optional.yaml of Zephyr
-      revision: e23fa12e7afd3bb3e9695001f27cc799f368c7c0
+      revision: 4a6ee79fe2c781b4d00ea26460ceec45f8b92934
       path: modules/lib/sub-iot
