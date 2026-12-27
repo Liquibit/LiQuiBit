@@ -13,6 +13,7 @@ import logging
 import os
 import re
 import select
+import termios
 import threading
 import tty
 from pathlib import Path
@@ -50,7 +51,8 @@ class Shell:
     def __init__(self, node: Node) -> None:
         self.name = node.name
         self.fd = os.open(node.wait_for_pty('uart', timeout=10), os.O_RDWR | os.O_NOCTTY)
-        tty.setraw(self.fd)
+        # Keep what the node has sent since: setraw() discards it by default
+        tty.setraw(self.fd, termios.TCSANOW)
         self.output = ''
         self.cond = threading.Condition()
         self.stop = threading.Event()
