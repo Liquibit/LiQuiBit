@@ -33,5 +33,5 @@ manifest:
       remote: liquibit
       repo-path: Sub-IoT-Stack
       # On the zephyr branch, the same commit as the Sub-IoT-Stack submodule
-      revision: a2a4332ce1e637d4ec3d2aebbb25c73a611863ff
+      revision: 2beeff7f917a4ca2a5a7a04f154d25072f9c70e5
       path: modules/lib/sub-iot
