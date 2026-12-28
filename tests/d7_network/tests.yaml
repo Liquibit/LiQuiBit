@@ -22,7 +22,7 @@ tests:
         - "pytest/test_network.py"
     required_applications:
       - application: sample.modules.sub_iot.gateway
-        path: $ZEPHYR_BASE/samples/modules/sub-iot/gateway
+        path: ${ZEPHYR_SUB_IOT_MODULE_DIR}/zephyr/samples/gateway
       - application: liquibit.link7_basic
         path: ../../app/link7_basic
       - application: liquibit.push7_button

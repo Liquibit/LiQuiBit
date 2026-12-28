@@ -15,7 +15,8 @@ cd liquibit-workspace
 west update
 ```
 
-The manifest (`west.yml`) fetches Zephyr and the Sub-IoT stack, as the
+The manifest (`west.yml`) fetches Zephyr, from the `dash7` branch of the
+LiQuiBit fork, and the Sub-IoT stack with its Zephyr integration, as the
 `modules/lib/sub-iot` west project.
 
 ### Building
@@ -31,7 +32,7 @@ west flash
 
 ### Network test
 
-`tests/d7_network` runs the Zephyr Sub-IoT gateway sample, `link7_basic` and
+`tests/d7_network` runs the gateway sample of Sub-IoT, `link7_basic` and
 `push7_button` on `native_sim` over a simulated radio, presses their buttons
 and checks that the gateway receives the files:
 

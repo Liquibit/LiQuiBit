@@ -17,10 +17,10 @@ manifest:
       url-base: https://github.com/LiQuiBit
 
   projects:
-    # Zephyr with the Sub-IoT module integration, until it is merged upstream
+    # Zephyr with the LoRa drivers that DASH7 needs, until they are merged upstream
     - name: zephyr
       remote: liquibit
-      revision: sub-iot
+      revision: dash7
       import:
         # Only the modules needed by the STM32L0 based LiQuiBit boards
         name-allowlist:
@@ -32,6 +32,6 @@ manifest:
     - name: sub-iot
       remote: liquibit
       repo-path: Sub-IoT-Stack
-      # Same revision as in submanifests/optional.yaml of Zephyr
-      revision: 4730e95038743be15708f23ad18a86076e4f212d
+      # On the zephyr branch, the same commit as the Sub-IoT-Stack submodule
+      revision: a2a4332ce1e637d4ec3d2aebbb25c73a611863ff
       path: modules/lib/sub-iot
