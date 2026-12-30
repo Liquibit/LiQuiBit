@@ -1,0 +1,60 @@
+/*
+ * Copyright (c) 2026 LiQuiBit
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * Emulated SX1276 transceiver, a motion detector on the emulated GPIO
+ * controller and the battery voltage on the emulated ADC, which reads 0 V.
+ */
+
+#include <zephyr/dt-bindings/adc/adc.h>
+#include <zephyr/dt-bindings/gpio/gpio.h>
+
+/ {
+	pir: pir {
+		compatible = "excelitas,pyd1598";
+		serin-gpios = <&gpio0 16 GPIO_ACTIVE_HIGH>;
+		doci-gpios = <&gpio0 17 GPIO_ACTIVE_HIGH>;
+	};
+
+	vbatt: vbatt {
+		compatible = "voltage-divider";
+		io-channels = <&adc0 0>;
+		output-ohms = <10000>;
+		full-ohms = <(10000 + 6040)>;
+	};
+
+	aliases {
+		lora0 = &lora0;
+	};
+};
+
+&adc0 {
+	ref-internal-mv = <2700>;
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	channel@0 {
+		reg = <0>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+	};
+};
+
+&spi0 {
+	lora0: lora@0 {
+		compatible = "semtech,sx1276";
+		reg = <0>;
+		spi-max-frequency = <DT_FREQ_M(8)>;
+		reset-gpios = <&gpio0 8 GPIO_ACTIVE_LOW>;
+		dio-gpios = <&gpio0 9 GPIO_ACTIVE_HIGH>,
+			    <&gpio0 10 GPIO_ACTIVE_HIGH>,
+			    <&gpio0 11 GPIO_ACTIVE_HIGH>,
+			    <&gpio0 12 GPIO_ACTIVE_HIGH>;
+		power-amplifier-output = "pa-boost";
+	};
+};

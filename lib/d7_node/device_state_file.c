@@ -72,19 +72,21 @@ static void queue_config(void)
 				    sizeof(device_state_config_file_cached));
 }
 
+static bool measurement_enabled(void)
+{
+	return (device_state_config_file_cached.enabled != 0U) && device_state_file_transmit_state;
+}
+
 static void schedule_measurement(void)
 {
-	if (device_state_config_file_cached.interval == 0U) {
+	/* Also called at the end of a measurement, the sensor may be disabled by then */
+	if ((!measurement_enabled() && !test_mode_state) ||
+	    (device_state_config_file_cached.interval == 0U)) {
 		return;
 	}
 
 	(void)timer_post_task_delay(
 		&measurement_task, d7_file_interval_ticks(device_state_config_file_cached.interval));
-}
-
-static bool measurement_enabled(void)
-{
-	return (device_state_config_file_cached.enabled != 0U) && device_state_file_transmit_state;
 }
 
 static void measurement_task(void *arg)
@@ -107,16 +109,17 @@ static void measurement_done_task(void *arg)
 	if (voltage < 0) {
 		/* Keep the periodic measurement going */
 		LOG_ERR("No battery voltage (%d)", voltage);
-		if (measurement_enabled()) {
-			schedule_measurement();
-		}
+		schedule_measurement();
 		return;
 	}
 
 	device_state_file.battery_voltage = (uint16_t)voltage;
 
 	/* Writing the file transmits it and schedules the next measurement */
-	(void)d7_file_write(DEVICE_STATE_FILE_ID, &device_state_file, sizeof(device_state_file));
+	if (d7_file_write(DEVICE_STATE_FILE_ID, &device_state_file, sizeof(device_state_file)) !=
+	    0) {
+		schedule_measurement();
+	}
 }
 
 static void file_modified_callback(uint8_t file_id)

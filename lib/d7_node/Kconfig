@@ -45,7 +45,20 @@ config LIQUIBIT_NETWORK_TIMEOUT_MS
 	default 10000
 	range 1000 600000
 	help
-	  Time after which a transmission without completion is aborted.
+	  Time after which a transmission without completion is aborted and the
+	  DASH7 interface is restarted. The third time in a row, the device is
+	  reset. It must be longer than any exchange with a gateway. It applies
+	  unless access profile 0 has the LoRa channel class.
+
+config LIQUIBIT_NETWORK_TIMEOUT_LORA_MS
+	int "Transmission timeout in the LoRa channel class in milliseconds"
+	default 60000
+	range 1000 600000
+	help
+	  The same when access profile 0 has the LoRa channel class. With a
+	  spreading factor of 12, gateways get up to 32 seconds to answer a
+	  broadcast, after the time to find the channel free and to send the
+	  message: together about 50 seconds.
 
 config LIQUIBIT_SENSOR_WORKQ_STACK_SIZE
 	int "Sensor work queue stack size"

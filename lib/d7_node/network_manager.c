@@ -9,6 +9,7 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/util.h>
 
+#include <liquibit/d7_file.h>
 #include <liquibit/network_manager.h>
 
 #include "alp.h"
@@ -16,14 +17,17 @@
 #include "d7ap.h"
 #include "d7ap_fs.h"
 #include "dae.h"
+#include "hwsystem.h"
+#include "phy.h"
 #include "scheduler.h"
 #include "timer.h"
 
 LOG_MODULE_DECLARE(liquibit, CONFIG_LIQUIBIT_LOG_LEVEL);
 
-#define NETWORK_TIMEOUT                                                                            \
-	((timer_tick_t)(((uint64_t)CONFIG_LIQUIBIT_NETWORK_TIMEOUT_MS * TIMER_TICKS_PER_SEC) /     \
-			1000U))
+#define MS_TO_TICKS(ms) ((timer_tick_t)(((uint64_t)(ms) * TIMER_TICKS_PER_SEC) / 1000U))
+
+/* A restarted interface which does not complete this many transmissions either needs a reset */
+#define NETWORK_TIMEOUTS_MAX 3U
 
 static enum network_manager_state network_state = NETWORK_MANAGER_IDLE;
 static alp_init_args_t alp_init_args;
@@ -31,6 +35,8 @@ static network_manager_callback_t transmit_completed_cb;
 static uint8_t acked_messages;
 static uint8_t nacked_messages;
 static uint8_t active_tag_id;
+/* Timeouts since a transmission completed, acknowledged or not */
+static uint8_t timeouts;
 
 /* D7 interface configuration used to send the ALP commands */
 static alp_interface_config_d7ap_t itf_config = {
@@ -59,6 +65,20 @@ static alp_interface_config_d7ap_t itf_config = {
 
 static void network_timeout_task(void *arg);
 
+/* A gateway has up to 32 s to answer a LoRa broadcast, far less in the other channel classes */
+static timer_tick_t network_timeout(void)
+{
+	uint8_t specifier = itf_config.d7ap_session_config.addressee.access_specifier;
+	dae_access_profile_t access_profile;
+
+	if ((d7ap_fs_read_access_class(specifier, &access_profile) == 0) &&
+	    (access_profile.channel_header.ch_class == PHY_CLASS_LORA)) {
+		return MS_TO_TICKS(CONFIG_LIQUIBIT_NETWORK_TIMEOUT_LORA_MS);
+	}
+
+	return MS_TO_TICKS(CONFIG_LIQUIBIT_NETWORK_TIMEOUT_MS);
+}
+
 static void transmit_completed(bool success)
 {
 	timer_cancel_task(&network_timeout_task);
@@ -77,20 +97,23 @@ static void transmit_completed(bool success)
 
 static void network_timeout_task(void *arg)
 {
-	alp_command_t *command;
-
 	ARG_UNUSED(arg);
 
 	LOG_WRN("Transmission timed out");
 
-	/* Abort the pending commands and restart the interface */
-	alp_layer_free_commands();
-	command = alp_layer_command_alloc(true, true);
-	if (command != NULL) {
-		(void)alp_append_stop_itf_action(command);
-		(void)alp_append_start_itf_action(command);
-		(void)alp_layer_process(command);
+	timeouts++;
+	if (timeouts >= NETWORK_TIMEOUTS_MAX) {
+		LOG_ERR("%u transmissions timed out, restarting", timeouts);
+		hw_reset();
 	}
+
+	/*
+	 * Abort the pending commands and restart the interface. The stop and start actions of ALP
+	 * would do so through the interface control file: a reset between both leaves the
+	 * interface stopped, for good.
+	 */
+	alp_layer_free_commands();
+	alp_layer_restart_interface();
 
 	transmit_completed(false);
 }
@@ -108,6 +131,7 @@ static void on_alp_command_completed_cb(uint8_t tag_id, bool success)
 		LOG_DBG("Command %u failed, no acknowledgement", tag_id);
 	}
 
+	timeouts = 0U;
 	transmit_completed(success);
 }
 
@@ -147,13 +171,13 @@ int network_manager_transmit_file(uint8_t file_id, uint32_t offset, uint32_t len
 	if (!alp_append_forward_action(command, (alp_interface_config_t *)&itf_config,
 				       sizeof(itf_config)) ||
 	    !alp_append_return_file_data_action(command, file_id, offset, length, data)) {
-		alp_layer_free_commands();
+		(void)alp_layer_command_free(command);
 		return -ENOMEM;
 	}
 
 	active_tag_id = command->tag_id;
 	network_state = NETWORK_MANAGER_TRANSMITTING;
-	(void)timer_post_task_delay(&network_timeout_task, NETWORK_TIMEOUT);
+	(void)timer_post_task_delay(&network_timeout_task, network_timeout());
 	(void)alp_layer_process(command);
 
 	return 0;
@@ -175,11 +199,31 @@ enum network_manager_state network_manager_get_state(void)
 	return network_state;
 }
 
+/*
+ * A stopped interface stays stopped after a reset. That is meant for a modem, of which the host can
+ * start it again over the serial port. Nobody can reach a node to do so: it starts at every boot.
+ */
+static void start_stopped_interface(void)
+{
+	uint8_t action;
+
+	if ((d7_file_read(USER_FILE_ALP_CTRL_FILE_ID, &action, sizeof(action)) != 0) ||
+	    (action != ITF_STOP)) {
+		return;
+	}
+
+	LOG_WRN("Interface was stopped, starting it");
+	action = ITF_START;
+	/* The ALP layer starts the interface when the file is written */
+	(void)d7_file_write(USER_FILE_ALP_CTRL_FILE_ID, &action, sizeof(action));
+}
+
 void network_manager_init(network_manager_callback_t callback)
 {
 	alp_init_args.alp_command_completed_cb = &on_alp_command_completed_cb;
 	alp_init_args.alp_command_result_cb = &on_alp_command_result_cb;
 	alp_layer_init(&alp_init_args, false);
+	start_stopped_interface();
 
 	transmit_completed_cb = callback;
 	(void)sched_register_task(&network_timeout_task);

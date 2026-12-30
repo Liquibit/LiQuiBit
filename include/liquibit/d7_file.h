@@ -80,12 +80,13 @@ int d7_file_write(uint8_t file_id, const void *data, uint32_t size);
  *
  * @param seconds Interval in seconds.
  *
- * @return Number of ticks, saturated to the largest timer delay.
+ * @return Number of ticks, saturated to the largest timer delay. The timer compares signed
+ *         differences: a longer delay is in the past, and expires at once.
  */
 static inline timer_tick_t d7_file_interval_ticks(uint32_t seconds)
 {
-	if (seconds > (UINT32_MAX / TIMER_TICKS_PER_SEC)) {
-		return UINT32_MAX;
+	if (seconds > (INT32_MAX / TIMER_TICKS_PER_SEC)) {
+		return INT32_MAX;
 	}
 
 	return seconds * TIMER_TICKS_PER_SEC;

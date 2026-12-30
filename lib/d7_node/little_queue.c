@@ -23,6 +23,9 @@ LOG_MODULE_DECLARE(liquibit, CONFIG_LIQUIBIT_LOG_LEVEL);
 /* Delay before the next file is transmitted, in timer ticks */
 #define NEXT_FILE_DELAY 50
 
+/* Delay before another attempt when the ALP layer has no command free */
+#define NO_COMMAND_DELAY TIMER_TICKS_PER_SEC
+
 /* The queue keeps the file contents, and a size and identifier per file */
 static uint8_t file_fifo_buffer[CONFIG_LIQUIBIT_QUEUE_BUFFER_SIZE];
 static uint8_t file_info_fifo_buffer[CONFIG_LIQUIBIT_QUEUE_MAX_FILES * 2];
@@ -56,7 +59,9 @@ static void queue_transmit_files(void *arg)
 	/* Files are always sent from offset 0 */
 	ret = network_manager_transmit_file(file_id, 0, file_size, file_buffer);
 	if (ret != 0) {
+		/* No transmission, so nothing completes and starts the next one */
 		LOG_ERR("Cannot transmit file %u (%d)", file_id, ret);
+		(void)timer_post_task_delay(&queue_transmit_files, NO_COMMAND_DELAY);
 	}
 }
 
@@ -89,6 +94,14 @@ static void queue_transmit_completed(bool success)
 	}
 }
 
+static void start_transmission(void)
+{
+	if ((network_manager_get_state() == NETWORK_MANAGER_READY) &&
+	    !timer_is_task_scheduled(&queue_transmit_files)) {
+		(void)sched_post_task(&queue_transmit_files);
+	}
+}
+
 int little_queue_add_file(uint8_t file_id, const uint8_t *data, uint8_t size)
 {
 	uint8_t info[2] = {size, file_id};
@@ -100,16 +113,13 @@ int little_queue_add_file(uint8_t file_id, const uint8_t *data, uint8_t size)
 	if (((fifo_get_size(&file_fifo) + size) > sizeof(file_fifo_buffer)) ||
 	    ((fifo_get_size(&file_info_fifo) + sizeof(info)) > sizeof(file_info_fifo_buffer))) {
 		LOG_ERR("Queue full, file %u dropped", file_id);
+		start_transmission();
 		return -ENOMEM;
 	}
 
 	(void)fifo_put(&file_fifo, (uint8_t *)data, size);
 	(void)fifo_put(&file_info_fifo, info, sizeof(info));
-
-	if ((network_manager_get_state() == NETWORK_MANAGER_READY) &&
-	    !timer_is_task_scheduled(&queue_transmit_files)) {
-		(void)sched_post_task(&queue_transmit_files);
-	}
+	start_transmission();
 
 	return 0;
 }

@@ -5,6 +5,8 @@ zephyr_include_directories(${CMAKE_CURRENT_LIST_DIR}/../../include)
 
 zephyr_library()
 zephyr_library_link_libraries(SUB_IOT)
+# Channel classes, in phy.h
+zephyr_library_include_directories(${ZEPHYR_SUB_IOT_MODULE_DIR}/stack/modules/d7ap)
 
 zephyr_library_sources(
   battery.c
