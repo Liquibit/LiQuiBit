@@ -19,5 +19,9 @@ target_include_directories(app PRIVATE
   ${ZEPHYR_SUB_IOT_MODULE_DIR}/stack/modules/d7ap
 )
 
-# The test counts the resets and the writes of files, and makes writes fail
-target_link_options(app PUBLIC -Wl,--wrap=hw_reset -Wl,--wrap=d7ap_fs_write_file)
+# The test counts the resets and the writes of files, makes writes fail, and acknowledges files
+target_link_options(app PUBLIC
+  -Wl,--wrap=hw_reset
+  -Wl,--wrap=d7ap_fs_write_file
+  -Wl,--wrap=network_manager_init
+)

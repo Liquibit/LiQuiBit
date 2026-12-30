@@ -38,7 +38,8 @@ config LIQUIBIT_QUEUE_MAX_RETRIES
 	range 0 255
 	help
 	  Number of times the transmission of a file is retried before the
-	  file is dropped.
+	  file is dropped. After a dropped file, the next ones are retried at
+	  most once, until one is acknowledged.
 
 config LIQUIBIT_NETWORK_TIMEOUT_MS
 	int "Transmission timeout in milliseconds"
@@ -59,6 +60,16 @@ config LIQUIBIT_NETWORK_TIMEOUT_LORA_MS
 	  spreading factor of 12, gateways get up to 32 seconds to answer a
 	  broadcast, after the time to find the channel free and to send the
 	  message: together about 50 seconds.
+
+config LIQUIBIT_QUEUE_FAILURE_DAYS
+	int "Days of failed transmissions before a restart"
+	default 7
+	range 1 365
+	help
+	  Restart the device when files were dropped for this many days and
+	  none was acknowledged in between. This is a last resort against
+	  problems which nothing else detects, as nobody can reach such a node.
+	  Without a gateway in reach, it restarts once in this period.
 
 config LIQUIBIT_DEFAULT_TX_POWER
 	int "Default transmission power in dBm"

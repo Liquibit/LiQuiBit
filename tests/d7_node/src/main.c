@@ -55,6 +55,18 @@ int __real_d7ap_fs_write_file(uint8_t file_id, uint32_t offset, const uint8_t *b
 int __wrap_d7ap_fs_write_file(uint8_t file_id, uint32_t offset, const uint8_t *buffer,
 			      uint32_t length, authentication_t auth);
 
+void __real_network_manager_init(network_manager_callback_t callback);
+void __wrap_network_manager_init(network_manager_callback_t callback);
+
+/* Callback of the queue for the end of a transmission */
+static network_manager_callback_t transmit_completed;
+
+void __wrap_network_manager_init(network_manager_callback_t callback)
+{
+	transmit_completed = callback;
+	__real_network_manager_init(callback);
+}
+
 void __wrap_hw_reset(void)
 {
 	reset_count++;
@@ -149,6 +161,13 @@ static void queue_file(void)
 	const uint8_t data = 1U;
 
 	(void)little_queue_add_file(DATA_FILE_ID, &data, sizeof(data));
+}
+
+/* No other device answers: acknowledge a file before it is sent, as when a gateway is in reach */
+static void acknowledge_file(void)
+{
+	queue_file();
+	transmit_completed(true);
 }
 
 static void fill_queue(void)
@@ -323,6 +342,67 @@ ZTEST(d7_node, test_lora_transmission_timeout)
 	zassert_equal(reset_count, 0);
 }
 
+/*
+ * Without a gateway, the first file is tried several times, the next ones only twice. The attempts
+ * come at random times, or two nodes which collide would do so each time.
+ */
+ZTEST(d7_node, test_attempts_without_gateway)
+{
+	int64_t intervals[CONFIG_LIQUIBIT_QUEUE_MAX_RETRIES];
+	int64_t longest = 0;
+	int64_t shortest = INT64_MAX;
+
+	run_on_stack(queue_file);
+	zassert_ok(k_sem_take(&frame_sent, TIMEOUT), "Nothing sent");
+	ARRAY_FOR_EACH(intervals, i) {
+		intervals[i] = k_uptime_get();
+		zassert_ok(k_sem_take(&frame_sent, TIMEOUT), "Only %zu attempts", i + 1);
+		intervals[i] = k_uptime_get() - intervals[i];
+		longest = MAX(longest, intervals[i]);
+		shortest = MIN(shortest, intervals[i]);
+	}
+	zassert_true((longest - shortest) > (MSEC_PER_SEC / 4), "Retries after %lld to %lld ms",
+		     shortest, longest);
+	zassert_not_equal(k_sem_take(&frame_sent, TIMEOUT), 0, "Too many attempts");
+
+	for (int i = 0; i < 2; i++) {
+		run_on_stack(queue_file);
+		zassert_ok(k_sem_take(&frame_sent, TIMEOUT));
+		zassert_ok(k_sem_take(&frame_sent, TIMEOUT), "No retry");
+		zassert_not_equal(k_sem_take(&frame_sent, TIMEOUT), 0, "Too many attempts");
+	}
+
+	/* The gateway is back */
+	run_on_stack(acknowledge_file);
+	run_on_stack(queue_file);
+	(void)wait_transmissions(1U + CONFIG_LIQUIBIT_QUEUE_MAX_RETRIES);
+}
+
+/* The node restarts when files are dropped for days, not when one fails after days without files */
+ZTEST(d7_node, test_restart_after_days_of_failures)
+{
+	k_sleep(K_HOURS(25));
+	run_on_stack(queue_file);
+	wait_queue_empty();
+	zassert_equal(reset_count, 0);
+
+	k_sleep(K_HOURS(23));
+	run_on_stack(queue_file);
+	wait_queue_empty();
+	zassert_equal(reset_count, 0);
+
+	k_sleep(K_HOURS(1));
+	run_on_stack(queue_file);
+	wait_queue_empty();
+	zassert_equal(reset_count, 1);
+
+	/* An acknowledged file starts the time again */
+	run_on_stack(acknowledge_file);
+	run_on_stack(queue_file);
+	wait_queue_empty();
+	zassert_equal(reset_count, 1);
+}
+
 static void enable_state(void)
 {
 	device_state_file_set_measure_state(true);
@@ -384,6 +464,7 @@ static void d7_node_before(void *fixture)
 {
 	ARG_UNUSED(fixture);
 
+	run_on_stack(acknowledge_file);
 	k_sem_reset(&frame_sent);
 	memset(write_count, 0, sizeof(write_count));
 	reset_count = 0;

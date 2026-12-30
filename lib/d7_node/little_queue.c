@@ -6,7 +6,9 @@
 
 #include <errno.h>
 
+#include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
+#include <zephyr/random/random.h>
 #include <zephyr/sys/util.h>
 
 #include <liquibit/d7_file.h>
@@ -15,6 +17,7 @@
 #include <liquibit/status_led.h>
 
 #include "fifo.h"
+#include "hwsystem.h"
 #include "scheduler.h"
 #include "timer.h"
 
@@ -22,6 +25,16 @@ LOG_MODULE_DECLARE(liquibit, CONFIG_LIQUIBIT_LOG_LEVEL);
 
 /* Delay before the next file is transmitted, in timer ticks */
 #define NEXT_FILE_DELAY 50
+
+/*
+ * Range of the random delay added before a retry. Two nodes with the same period, of which the
+ * messages collide, would otherwise repeat them at the same moments, and lose all of them until
+ * their clocks have drifted apart.
+ */
+#define RETRY_DELAY_RANGE TIMER_TICKS_PER_SEC
+
+/* Files dropped for this many seconds, and none acknowledged, restart the device */
+#define FAILURE_LIMIT_S (CONFIG_LIQUIBIT_QUEUE_FAILURE_DAYS * 24U * 3600U)
 
 /* Delay before another attempt when the ALP layer has no command free */
 #define NO_COMMAND_DELAY TIMER_TICKS_PER_SEC
@@ -33,6 +46,8 @@ static uint8_t file_info_fifo_buffer[CONFIG_LIQUIBIT_QUEUE_MAX_FILES * 2];
 static fifo_t file_fifo;
 static fifo_t file_info_fifo;
 static uint8_t retry_counter;
+/* Uptime in seconds of the first file dropped since the last acknowledged one, 0: none */
+static uint32_t dropped_since;
 static bool flash_led_enabled = true;
 
 static void queue_transmit_files(void *arg)
@@ -65,8 +80,21 @@ static void queue_transmit_files(void *arg)
 	}
 }
 
+static void check_failure_limit(void)
+{
+	uint32_t now = k_uptime_seconds();
+
+	if (dropped_since == 0U) {
+		dropped_since = MAX(now, 1U);
+	} else if ((now - dropped_since) > FAILURE_LIMIT_S) {
+		LOG_ERR("No acknowledgement for %u s, restarting", now - dropped_since);
+		hw_reset();
+	}
+}
+
 static void queue_transmit_completed(bool success)
 {
+	timer_tick_t delay = NEXT_FILE_DELAY;
 	uint8_t file_size;
 	uint8_t file_id;
 
@@ -76,10 +104,17 @@ static void queue_transmit_completed(bool success)
 		(void)fifo_peek(&file_info_fifo, &file_id, 1, 1);
 		(void)fifo_skip(&file_fifo, file_size);
 		(void)fifo_skip(&file_info_fifo, 2);
-		retry_counter = 0U;
+		/*
+		 * Without a gateway, all attempts for each file would soon empty the battery.
+		 * Retry once after a discarded file, until a file is acknowledged again.
+		 */
+		retry_counter = success ? 0U : MAX(CONFIG_LIQUIBIT_QUEUE_MAX_RETRIES, 1) - 1;
 
 		if (!success) {
 			LOG_ERR("File %u discarded, too many attempts", file_id);
+			check_failure_limit();
+		} else {
+			dropped_since = 0U;
 		}
 	} else {
 		retry_counter++;
@@ -87,7 +122,10 @@ static void queue_transmit_completed(bool success)
 
 	if (fifo_get_size(&file_info_fifo) > 0U) {
 		/* Transmit the next file, or retry the current one */
-		(void)timer_post_task_delay(&queue_transmit_files, NEXT_FILE_DELAY);
+		if (!success) {
+			delay += sys_rand32_get() % RETRY_DELAY_RANGE;
+		}
+		(void)timer_post_task_delay(&queue_transmit_files, delay);
 	} else if (flash_led_enabled) {
 		/* Show that the queue got empty */
 		status_led_flash(1);
