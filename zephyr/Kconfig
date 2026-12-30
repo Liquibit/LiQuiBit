@@ -1,0 +1,8 @@
+# Copyright (c) 2026 LiQuiBit
+# SPDX-License-Identifier: Apache-2.0
+
+menu "LiQuiBit"
+
+rsource "../lib/Kconfig"
+
+endmenu

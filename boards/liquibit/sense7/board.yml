@@ -1,0 +1,6 @@
+board:
+  name: sense7
+  full_name: SENSE7
+  vendor: liquibit
+  socs:
+    - name: stm32l072xx

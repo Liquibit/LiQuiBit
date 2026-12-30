@@ -1,0 +1,20 @@
+identifier: ioway
+name: LiQuiBit IOWAY
+type: mcu
+arch: arm
+toolchain:
+  - zephyr
+  - gnuarmemb
+ram: 20
+flash: 192
+supported:
+  - counter
+  - eeprom
+  - gpio
+  - spi
+  - watchdog
+testing:
+  ignore_tags:
+    - net
+    - bluetooth
+vendor: liquibit

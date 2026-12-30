@@ -1,0 +1,37 @@
+# Copyright (c) 2026 LiQuiBit
+# SPDX-License-Identifier: Apache-2.0
+
+# West manifest of the LiQuiBit workspace application. Initialize a
+# workspace with:
+#
+#   west init -m https://github.com/LiQuiBit/LiQuiBit --mr zephyr liquibit-workspace
+#   cd liquibit-workspace
+#   west update
+
+manifest:
+  self:
+    path: LiQuiBit
+
+  remotes:
+    - name: liquibit
+      url-base: https://github.com/LiQuiBit
+
+  projects:
+    # Zephyr with the LoRa drivers that DASH7 needs, until they are merged upstream
+    - name: zephyr
+      remote: liquibit
+      revision: dash7
+      import:
+        # Only the modules needed by the STM32L0 based LiQuiBit boards
+        name-allowlist:
+          - cmsis_6
+          - hal_stm32
+          # Not used, but the LoRa drivers of Zephyr select symbols it defines
+          - loramac-node
+
+    - name: sub-iot
+      remote: liquibit
+      repo-path: Sub-IoT-Stack
+      # On the zephyr branch, the same commit as the Sub-IoT-Stack submodule
+      revision: 556a0d9b0d1486e6b5656491252c378c15ca7593
+      path: modules/lib/sub-iot

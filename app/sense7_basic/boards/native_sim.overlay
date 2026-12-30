@@ -1,0 +1,67 @@
+/*
+ * Copyright (c) 2026 LiQuiBit
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * Emulated SX1276 transceiver, the lora0 radio, on the emulated SPI bus, the
+ * sensors on the emulated I2C bus (src/sensors_emul.c), the battery voltage on
+ * the emulated ADC and the file system in the simulated EEPROM.
+ */
+
+#include <zephyr/dt-bindings/adc/adc.h>
+#include <zephyr/dt-bindings/gpio/gpio.h>
+
+/ {
+	chosen {
+		zephyr,sub-iot-eeprom = &eeprom0;
+	};
+
+	/* Battery voltage divider on the emulated ADC, which reads 0 V by default */
+	vbatt: vbatt {
+		compatible = "voltage-divider";
+		io-channels = <&adc0 0>;
+		output-ohms = <10000>;
+		full-ohms = <(10000 + 6040)>;
+	};
+
+	aliases {
+		lora0 = &lora0;
+	};
+};
+
+&adc0 {
+	ref-internal-mv = <3300>;
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	channel@0 {
+		reg = <0>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+	};
+};
+
+&i2c0 {
+	bmp581: bmp581@46 {
+		compatible = "bosch,bmp581";
+		reg = <0x46>;
+	};
+};
+
+&spi0 {
+	lora0: lora@0 {
+		compatible = "semtech,sx1276";
+		reg = <0>;
+		spi-max-frequency = <DT_FREQ_M(8)>;
+		reset-gpios = <&gpio0 8 GPIO_ACTIVE_LOW>;
+		dio-gpios = <&gpio0 9 GPIO_ACTIVE_HIGH>,
+			    <&gpio0 10 GPIO_ACTIVE_HIGH>,
+			    <&gpio0 11 GPIO_ACTIVE_HIGH>,
+			    <&gpio0 12 GPIO_ACTIVE_HIGH>;
+		power-amplifier-output = "pa-boost";
+	};
+};

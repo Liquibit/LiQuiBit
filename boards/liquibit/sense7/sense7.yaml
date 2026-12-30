@@ -1,0 +1,22 @@
+identifier: sense7
+name: LiQuiBit SENSE7
+type: mcu
+arch: arm
+toolchain:
+  - zephyr
+  - gnuarmemb
+ram: 20
+flash: 192
+supported:
+  - adc
+  - counter
+  - eeprom
+  - gpio
+  - i2c
+  - spi
+  - watchdog
+testing:
+  ignore_tags:
+    - net
+    - bluetooth
+vendor: liquibit

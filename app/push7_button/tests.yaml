@@ -1,0 +1,23 @@
+sample:
+  name: LiQuiBit PUSH7 button
+  description: DASH7 sensor node with buttons and environmental sensors
+common:
+  modules:
+    - sub-iot
+  tags:
+    - sub-iot
+  platform_allow:
+    - push7
+    - push7@2
+    - native_sim
+    - native_sim/native/64
+  integration_platforms:
+    - push7
+    - native_sim
+  harness: console
+  harness_config:
+    type: one_line
+    regex:
+      - "PUSH7 booted, buttons 0"
+tests:
+  liquibit.push7_button: {}

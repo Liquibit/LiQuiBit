@@ -1,0 +1,6 @@
+board:
+  name: ioway
+  full_name: IOWAY
+  vendor: liquibit
+  socs:
+    - name: stm32l072xx

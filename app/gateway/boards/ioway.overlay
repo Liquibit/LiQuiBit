@@ -1,0 +1,23 @@
+/*
+ * Copyright (c) 2026 LiQuiBit
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* The original firmware does not drive the pins of USART2 */
+&usart2 {
+	status = "disabled";
+};
+
+/*
+ * The UART has no FIFO, and a byte is lost when its interrupt waits for the time of the next one,
+ * 87 us. Give the other interrupts in use a lower priority: the kernel timer, in the .conf file,
+ * the radio and the random number generator.
+ */
+&exti {
+	interrupts = <5 1>, <6 1>, <7 1>;
+};
+
+&rng {
+	interrupts = <29 1>;
+};

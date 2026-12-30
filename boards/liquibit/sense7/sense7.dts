@@ -1,0 +1,174 @@
+/*
+ * Copyright (c) 2026 LiQuiBit
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * SENSE7 (Sub-IoT platform SENSE7_V1), written from the source code of the
+ * original firmware and not tested on hardware.
+ */
+
+/dts-v1/;
+#include <murata/cmwx1zzabz.dtsi>
+#include <zephyr/dt-bindings/adc/adc.h>
+#include <zephyr/dt-bindings/i2c/i2c.h>
+
+/ {
+	model = "LiQuiBit SENSE7";
+	compatible = "liquibit,sense7";
+
+	chosen {
+		zephyr,console = &usart1;
+		zephyr,shell-uart = &usart1;
+		zephyr,sram = &sram0;
+		zephyr,flash = &flash0;
+		zephyr,sub-iot-eeprom = &eeprom;
+		zephyr,system-timer = &lptim1;
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		led: led_0 {
+			gpios = <&gpiob 7 GPIO_ACTIVE_HIGH>;
+			label = "LED";
+		};
+	};
+
+	/* Battery voltage, measured through a 10 kOhm / 6.04 kOhm divider */
+	vbatt: vbatt {
+		compatible = "voltage-divider";
+		io-channels = <&adc1 4>;
+		output-ohms = <10000>;
+		full-ohms = <(10000 + 6040)>;
+	};
+
+	aliases {
+		led0 = &led;
+		lora0 = &lora;
+		watchdog0 = &iwdg;
+	};
+};
+
+/* Pull-up as in the original firmware: the pin may be unconnected, and must not float then */
+&usart1_rx_pa10 {
+	bias-pull-up;
+};
+
+&usart1 {
+	pinctrl-0 = <&usart1_tx_pa9 &usart1_rx_pa10>;
+	pinctrl-names = "default";
+	current-speed = <115200>;
+	status = "okay";
+};
+
+&i2c1 {
+	pinctrl-0 = <&i2c1_scl_pb8 &i2c1_sda_pb9>;
+	pinctrl-names = "default";
+	/* To release the bus from a sensor which was read during a reset */
+	scl-gpios = <&gpiob 8 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+	sda-gpios = <&gpiob 9 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+	clock-frequency = <I2C_BITRATE_FAST>;
+	status = "okay";
+
+	/*
+	 * Without a node, as Zephyr has no driver for them on I2C: a BMA400
+	 * accelerometer at 0x14, interrupt on PA12, and a STHS34PF80 infrared
+	 * sensor at 0x5A, interrupt on PB2.
+	 */
+
+	/* Pressure and temperature sensor, interrupt on PB6 (not used) */
+	bmp581: bmp581@46 {
+		compatible = "bosch,bmp581";
+		reg = <0x46>;
+	};
+};
+
+&lora {
+	/*
+	 * Only DIO0 to DIO3 are used: PA4 and PA5, also wired to DIO5 and DIO4
+	 * inside the module, are used for other functions on this board.
+	 */
+	dio-gpios = <&gpiob 4 (GPIO_PULL_DOWN | GPIO_ACTIVE_HIGH)>,
+		    <&gpiob 1 (GPIO_PULL_DOWN | GPIO_ACTIVE_HIGH)>,
+		    <&gpiob 0 (GPIO_PULL_DOWN | GPIO_ACTIVE_HIGH)>,
+		    <&gpioc 13 (GPIO_PULL_DOWN | GPIO_ACTIVE_HIGH)>;
+	tcxo-power-gpios = <&gpioh 1 GPIO_ACTIVE_HIGH>;
+	power-amplifier-output = "pa-boost";
+};
+
+&adc1_common {
+	st,adc-clock-source = "SYNC";
+	st,adc-prescaler = <2>;
+	/* Analog supply of the board, from the battery factor of the original firmware */
+	vref-mv = <3300>;
+	status = "okay";
+};
+
+&adc1 {
+	pinctrl-0 = <&adc_in4_pa4>;
+	pinctrl-names = "default";
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+
+	channel@4 {
+		reg = <4>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME(ADC_ACQ_TIME_TICKS, 161)>;
+		zephyr,resolution = <12>;
+		zephyr,oversampling = <8>;
+	};
+};
+
+/* 32 MHz system clock from the HSI through the PLL */
+&clk_hsi {
+	status = "okay";
+};
+
+&pll {
+	div = <2>;
+	mul = <4>;
+	clocks = <&clk_hsi>;
+	status = "okay";
+};
+
+&rcc {
+	clocks = <&pll>;
+	clock-frequency = <DT_FREQ_M(32)>;
+	ahb-prescaler = <1>;
+	apb1-prescaler = <1>;
+	apb2-prescaler = <1>;
+};
+
+&rtc {
+	clocks = <&rcc STM32_CLOCK(APB1, 28)>,
+		 <&rcc STM32_SRC_LSE RTC_SEL(1)>;
+	status = "okay";
+};
+
+&rng {
+	status = "okay";
+};
+
+&eeprom {
+	status = "okay";
+};
+
+/* Medium high drive, as RCC_LSEDRIVE_MEDIUMHIGH of the Sub-IoT platforms */
+&clk_lse {
+	driving-capability = <2>;
+};
+
+/* Low power system timer, clocked by the LSE, which keeps running in STOP mode */
+&lptim1 {
+	clocks = <&rcc STM32_CLOCK(APB1, 31)>,
+		 <&rcc STM32_SRC_LSE LPTIM1_SEL(3)>;
+	status = "okay";
+};
+
+&iwdg {
+	status = "okay";
+};

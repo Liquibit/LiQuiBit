@@ -1,0 +1,22 @@
+sample:
+  name: LiQuiBit SENSE7 basic
+  description: DASH7 node transmitting pressure, temperature and battery voltage
+common:
+  modules:
+    - sub-iot
+  tags:
+    - sub-iot
+  platform_allow:
+    - sense7
+    - native_sim
+    - native_sim/native/64
+  integration_platforms:
+    - sense7
+    - native_sim
+  harness: console
+  harness_config:
+    type: one_line
+    regex:
+      - "SENSE7 booted"
+tests:
+  liquibit.sense7_basic: {}

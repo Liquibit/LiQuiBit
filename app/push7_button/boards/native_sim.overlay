@@ -1,0 +1,100 @@
+/*
+ * Copyright (c) 2026 LiQuiBit
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * Emulated SX1276 transceiver, the lora0 radio, on the emulated SPI bus,
+ * buttons, motion detector and hall effect switch on the emulated GPIO
+ * controller, and the file system in the simulated EEPROM. There is no
+ * humidity nor light sensor.
+ */
+
+#include <zephyr/dt-bindings/adc/adc.h>
+#include <zephyr/dt-bindings/gpio/gpio.h>
+#include <zephyr/dt-bindings/input/input-event-codes.h>
+
+/ {
+	chosen {
+		zephyr,sub-iot-eeprom = &eeprom0;
+	};
+
+	gpio_keys {
+		compatible = "gpio-keys";
+
+		button1: button_1 {
+			gpios = <&gpio0 16 GPIO_ACTIVE_HIGH>;
+			label = "Button 1";
+			zephyr,code = <INPUT_KEY_1>;
+		};
+
+		button2: button_2 {
+			gpios = <&gpio0 17 GPIO_ACTIVE_HIGH>;
+			label = "Button 2";
+			zephyr,code = <INPUT_KEY_2>;
+		};
+
+		button3: button_3 {
+			gpios = <&gpio0 18 GPIO_ACTIVE_HIGH>;
+			label = "Button 3";
+			zephyr,code = <INPUT_KEY_3>;
+		};
+	};
+
+	pir {
+		compatible = "excelitas,pyd1598";
+		serin-gpios = <&gpio0 20 GPIO_ACTIVE_HIGH>;
+		doci-gpios = <&gpio0 21 GPIO_ACTIVE_HIGH>;
+		supply-gpios = <&gpio0 22 GPIO_ACTIVE_HIGH>;
+	};
+
+	hall {
+		compatible = "liquibit,hall-switch";
+		out-gpios = <&gpio0 23 GPIO_ACTIVE_HIGH>;
+		supply-gpios = <&gpio0 24 GPIO_ACTIVE_HIGH>;
+	};
+
+	/* Battery voltage divider on the emulated ADC, which reads 0 V by default */
+	vbatt: vbatt {
+		compatible = "voltage-divider";
+		io-channels = <&adc0 0>;
+		output-ohms = <10000>;
+		full-ohms = <(10000 + 6040)>;
+	};
+
+	aliases {
+		lora0 = &lora0;
+		sw0 = &button1;
+		sw1 = &button2;
+		sw2 = &button3;
+	};
+};
+
+&adc0 {
+	ref-internal-mv = <2700>;
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	channel@0 {
+		reg = <0>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+	};
+};
+
+&spi0 {
+	lora0: lora@0 {
+		compatible = "semtech,sx1276";
+		reg = <0>;
+		spi-max-frequency = <DT_FREQ_M(8)>;
+		reset-gpios = <&gpio0 8 GPIO_ACTIVE_LOW>;
+		dio-gpios = <&gpio0 9 GPIO_ACTIVE_HIGH>,
+			    <&gpio0 10 GPIO_ACTIVE_HIGH>,
+			    <&gpio0 11 GPIO_ACTIVE_HIGH>,
+			    <&gpio0 12 GPIO_ACTIVE_HIGH>;
+		power-amplifier-output = "pa-boost";
+	};
+};

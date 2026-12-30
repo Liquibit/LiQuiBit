@@ -1,0 +1,56 @@
+/*
+ * Copyright (c) 2026 LiQuiBit
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * PUSH7 revision 2 (Sub-IoT platform PUSH7): same peripherals as revision 3
+ * (Sub-IoT platform PUSH7_V3), on different pins
+ */
+
+&led {
+	gpios = <&gpioa 4 GPIO_ACTIVE_HIGH>;
+};
+
+&button1 {
+	gpios = <&gpiob 5 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;
+};
+
+&button2 {
+	gpios = <&gpiob 2 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;
+};
+
+&button3 {
+	gpios = <&gpiob 6 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;
+};
+
+&pir {
+	serin-gpios = <&gpioa 2 GPIO_ACTIVE_HIGH>;
+	doci-gpios = <&gpioa 3 GPIO_ACTIVE_HIGH>;
+	supply-gpios = <&gpiob 14 GPIO_ACTIVE_HIGH>;
+};
+
+&hall {
+	out-gpios = <&gpiob 15 GPIO_ACTIVE_HIGH>;
+	supply-gpios = <&gpioa 8 GPIO_ACTIVE_HIGH>;
+};
+
+&vbatt {
+	io-channels = <&adc1 5>;
+};
+
+&adc1 {
+	pinctrl-0 = <&adc_in5_pa5>;
+
+	/delete-node/ channel@4;
+
+	channel@5 {
+		reg = <5>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME(ADC_ACQ_TIME_TICKS, 161)>;
+		zephyr,resolution = <12>;
+		zephyr,oversampling = <8>;
+	};
+};

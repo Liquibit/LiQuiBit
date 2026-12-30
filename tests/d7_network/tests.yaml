@@ -1,0 +1,31 @@
+# Copyright (c) 2026 LiQuiBit
+# SPDX-License-Identifier: Apache-2.0
+
+common:
+  tags:
+    - sub-iot
+  modules:
+    - sub-iot
+  platform_allow:
+    - native_sim
+    - native_sim/native/64
+  integration_platforms:
+    - native_sim
+  # The test runs the applications, it does not build an application of its own
+  build: false
+  harness: pytest
+  timeout: 180
+tests:
+  liquibit.d7_network:
+    harness_config:
+      pytest_root:
+        - "pytest/test_network.py"
+    required_applications:
+      - application: sample.modules.sub_iot.gateway
+        path: ${ZEPHYR_SUB_IOT_MODULE_DIR}/zephyr/samples/gateway
+      - application: liquibit.link7_basic
+        path: ../../app/link7_basic
+      - application: liquibit.push7_button
+        path: ../../app/push7_button
+      - application: liquibit.sense7_basic
+        path: ../../app/sense7_basic

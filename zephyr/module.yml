@@ -1,0 +1,11 @@
+name: liquibit
+build:
+  cmake: zephyr
+  kconfig: zephyr/Kconfig
+  settings:
+    board_root: .
+    dts_root: .
+samples:
+  - app
+tests:
+  - tests
