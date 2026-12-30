@@ -5,7 +5,18 @@ Builds for all boards of LiQuiBit and their documentation
 
 The `zephyr` branch is also a Zephyr module, with the LiQuiBit boards
 (`boards/liquibit`), the shared DASH7 node library (`lib/d7_node`) and the
-applications `app/link7_basic` and `app/push7_button`.
+applications `app/link7_basic`, `app/push7_button` and `app/gateway`.
+
+| Board | Hardware | Application |
+|---|---|---|
+| `link7` | LINK7 | `app/link7_basic` |
+| `link7` | IOWAY gateway: a LINK7 on an Olimex ESP32-PoE | `app/gateway` |
+| `ioway` | IOWAY gateway: the older board marked "IOWAY V2" | `app/gateway` |
+| `push7` | PUSH7 revision 3 | `app/push7_button` |
+| `push7@2` | PUSH7 revision 2 | `app/push7_button` |
+
+Only `link7` was tested on hardware. The other boards are only built, and
+their applications also run in a simulation.
 
 ### Workspace
 
@@ -27,6 +38,8 @@ From the workspace directory:
 west build -p -b link7 LiQuiBit/app/link7_basic
 west build -p -b push7 LiQuiBit/app/push7_button     # PUSH7 revision 3
 west build -p -b push7@2 LiQuiBit/app/push7_button   # PUSH7 revision 2
+west build -p -b ioway LiQuiBit/app/gateway          # IOWAY V2
+west build -p -b link7 LiQuiBit/app/gateway          # IOWAY with a LINK7
 west flash
 ```
 
