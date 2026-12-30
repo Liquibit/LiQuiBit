@@ -51,8 +51,12 @@ values are little-endian.
 Application states
 ==================
 
-The buttons held at boot select the application state. The LED flashes as
-many times as the number of the state.
+The buttons held at a power-on or pin reset select the application state. The
+LED flashes as many times as the number of the state. After any other reset, the
+device starts in the operational state.
+
+A configuration state ends 10 minutes after the last use of a button, or at the
+next reset. The sleep state only ends at a reset.
 
 .. list-table::
    :header-rows: 1

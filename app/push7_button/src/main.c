@@ -29,7 +29,10 @@
 #include <liquibit/status_led.h>
 
 #include "bootstrap.h"
+#include "hwsystem.h"
+#include "scheduler.h"
 #include "sensor_manager.h"
+#include "timer.h"
 
 LOG_MODULE_REGISTER(push7_button, LOG_LEVEL_INF);
 
@@ -37,6 +40,12 @@ LOG_MODULE_REGISTER(push7_button, LOG_LEVEL_INF);
 #define INTERVAL_STEP_BUTTON1 30
 #define INTERVAL_STEP_BUTTON2 (10 * 60)
 #define INTERVAL_STEP_BUTTON3 (2 * 60 * 60)
+
+/*
+ * Time without buttons after which a configuration state ends. The supply can also drop while a
+ * button is pressed: the device then starts in such a state, in which it does not send.
+ */
+#define CONFIGURATION_TIMEOUT (10 * 60 * TIMER_TICKS_PER_SEC)
 
 enum input_type {
 	BUTTON1_EVENT = 0,
@@ -54,6 +63,15 @@ static uint8_t prev_max_buttons_state = NO_BUTTON_PRESSED;
 static uint8_t prev_input_type = STATE_COUNTER_EVENT;
 static bool sensor_enabled_state_array[SENSOR_ARRAY_SIZE];
 static uint32_t new_sensor_interval;
+
+static void leave_configuration_task(void *arg);
+
+/* (Re)start the time after which a configuration state ends */
+static void start_configuration_timeout(void)
+{
+	timer_cancel_task(&leave_configuration_task);
+	(void)timer_post_task_delay(&leave_configuration_task, CONFIGURATION_TIMEOUT);
+}
 
 static void switch_state(uint8_t new_state)
 {
@@ -77,13 +95,25 @@ static void switch_state(uint8_t new_state)
 		break;
 	case SENSOR_CONFIGURATION_STATE:
 		sensor_manager_get_sensor_states(sensor_enabled_state_array);
+		start_configuration_timeout();
 		break;
 	case INTERVAL_CONFIGURATION_STATE:
 		new_sensor_interval = 0U;
+		start_configuration_timeout();
+		break;
+	case LIGHT_DETECTION_CONFIGURATION_STATE:
+		start_configuration_timeout();
 		break;
 	default:
 		break;
 	}
+}
+
+static void leave_configuration_task(void *arg)
+{
+	ARG_UNUSED(arg);
+
+	switch_state(OPERATIONAL_STATE);
 }
 
 /* One flash if the setting is enabled, two if disabled */
@@ -201,15 +231,18 @@ static void userbutton_callback(uint8_t button_id, bool pressed, uint8_t buttons
 
 	switch (current_app_state) {
 	case SENSOR_CONFIGURATION_STATE:
+		start_configuration_timeout();
 		sensor_configuration_input_event_handler(button_id);
 		break;
 	case INTERVAL_CONFIGURATION_STATE:
+		start_configuration_timeout();
 		interval_configuration_input_event_handler(button_id, pressed);
 		break;
 	case TEST_STATE:
 		test_state_input_event_handler(button_id, pressed);
 		break;
 	case LIGHT_DETECTION_CONFIGURATION_STATE:
+		start_configuration_timeout();
 		light_detection_configuration_input_event_handler(button_id, pressed);
 		break;
 	default:
@@ -221,17 +254,24 @@ static void userbutton_callback(uint8_t button_id, bool pressed, uint8_t buttons
 /* Called on the Sub-IoT work queue once the storage of the file system is ready */
 void bootstrap(void *arg)
 {
-	uint8_t booted_button_state;
+	uint8_t booted_button_state = 0U;
+	system_reboot_reason_t reason = hw_system_reboot_reason();
 
 	ARG_UNUSED(arg);
 
+	(void)sched_register_task(&leave_configuration_task);
 	little_queue_init();
 	button_file_register_cb(&userbutton_callback);
 	(void)state_machine_file_initialize();
 	sensor_manager_init();
 
-	/* The buttons held at boot select the state */
-	booted_button_state = buttons_get_booted_state();
+	/*
+	 * The buttons held at boot select the state, when it is the user who started the device. A
+	 * device which restarted by itself must not stop sending because of a button.
+	 */
+	if ((reason == REBOOT_REASON_POR) || (reason == REBOOT_REASON_RESET_PIN)) {
+		booted_button_state = buttons_get_booted_state();
+	}
 	switch (booted_button_state) {
 	case BUTTON1_PRESSED:
 		switch_state(SENSOR_CONFIGURATION_STATE);
