@@ -7,6 +7,7 @@ menuconfig LIQUIBIT_D7_NODE
 	depends on INPUT
 	depends on GPIO
 	depends on SENSOR
+	select WORKQUEUE_WORK_TIMEOUT
 	help
 	  Code shared by the LiQuiBit DASH7 sensor applications: transmission
 	  queue, network manager, status LED, buttons, battery measurement and
