@@ -60,6 +60,14 @@ config LIQUIBIT_NETWORK_TIMEOUT_LORA_MS
 	  broadcast, after the time to find the channel free and to send the
 	  message: together about 50 seconds.
 
+config LIQUIBIT_DEFAULT_TX_POWER
+	int "Default transmission power in dBm"
+	default 15
+	range 0 20
+	help
+	  Transmission power in the device state configuration file when that
+	  file is created. A stored configuration keeps its own power.
+
 config LIQUIBIT_SENSOR_WORKQ_STACK_SIZE
 	int "Sensor work queue stack size"
 	default 2048 if 64BIT

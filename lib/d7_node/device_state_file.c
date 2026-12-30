@@ -44,7 +44,7 @@ static struct device_state_config_file device_state_config_file_cached = {
 	.interval = DEFAULT_STATE_INTERVAL_SEC,
 	.led_flash_state = true,
 	.enabled = true,
-	.tx_power = LOW_TX_POWER,
+	.tx_power = CONFIG_LIQUIBIT_DEFAULT_TX_POWER,
 };
 
 static bool device_state_file_transmit_state;

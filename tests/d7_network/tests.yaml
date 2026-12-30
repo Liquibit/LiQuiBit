@@ -27,3 +27,5 @@ tests:
         path: ../../app/link7_basic
       - application: liquibit.push7_button
         path: ../../app/push7_button
+      - application: liquibit.sense7_basic
+        path: ../../app/sense7_basic

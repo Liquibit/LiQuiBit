@@ -1,10 +1,10 @@
 # Copyright (c) 2026 LiQuiBit
 # SPDX-License-Identifier: Apache-2.0
 
-"""A LINK7 and a PUSH7 node report their button presses to a DASH7 gateway.
+"""LINK7, PUSH7 and SENSE7 nodes report to a DASH7 gateway.
 
-The three nodes are native_sim processes sharing the emulated radio channel.
-The buttons of the nodes are pressed with the input shell on their first
+The nodes are native_sim processes sharing the emulated radio channel.
+The buttons of the LINK7 and the PUSH7 are pressed with the input shell on their first
 UART, and the gateway forwards the received files to its host on its second
 UART.
 """
@@ -13,6 +13,7 @@ import logging
 import os
 import re
 import select
+import struct
 import termios
 import threading
 import tty
@@ -35,9 +36,15 @@ logger = logging.getLogger(__name__)
 GATEWAY = 'sample.modules.sub_iot.gateway'
 LINK7 = 'liquibit.link7_basic'
 PUSH7 = 'liquibit.push7_button'
+SENSE7 = 'liquibit.sense7_basic'
 
 # Button file of the LiQuiBit nodes: button ID, pressed, state of all buttons
 BUTTON_FILE_ID = 51
+
+# Pressure file of the SENSE7: polls of the sensor, temperature in 0.1 C, pressure in 0.1 hPa. The
+# values are those of its emulated sensor, see app/sense7_basic/src/sensors_emul.h.
+PRESSURE_FILE_ID = 53
+PRESSURE_FILE = struct.pack('<iii', 3, 215, 10132)
 
 # Input event type and the key code of the first button of each node
 EV_KEY = 1
@@ -88,15 +95,15 @@ class Shell:
         logger.debug('%s shell output:\n%s', self.name, self.output)
 
 
-def button_file(frame: Frame, uid: int, data: bytes) -> bool:
-    """Whether a gateway frame holds the button file of a node, with the given content."""
+def holds_file(frame: Frame, uid: int, file_id: int, data: bytes) -> bool:
+    """Whether a gateway frame holds a file of a node, with the given content."""
     if frame.type != FRAME_TYPE_ALP_DATA:
         return False
     try:
         actions = parse_alp(frame.payload)
     except ValueError:
         return False
-    files = [a for a in actions if a.op == ALP_OP_RETURN_FILE_DATA and a.file_id == BUTTON_FILE_ID]
+    files = [a for a in actions if a.op == ALP_OP_RETURN_FILE_DATA and a.file_id == file_id]
     status = [a for a in actions if a.op == ALP_OP_STATUS and a.itf_id == ALP_ITF_ID_D7ASP]
     return (
         len(files) == 1
@@ -107,25 +114,28 @@ def button_file(frame: Frame, uid: int, data: bytes) -> bool:
     )
 
 
-def test_buttons_reach_gateway(build_dirs, start_node, tmp_path: Path):
-    port = find_free_udp_ports(3)
-    nodes = [(GATEWAY, 1), (LINK7, 2), (PUSH7, 3)]
-
-    def args(index: int) -> list[str]:
-        name, device_id = nodes[index]
-        return [
-            '--sx127x-air-nodes=3',
+def node_args(names: list[str], tmp_path: Path) -> list[list[str]]:
+    """The arguments of nodes sharing a radio channel, with device IDs 1, 2 and so on."""
+    port = find_free_udp_ports(len(names))
+    return [
+        [
+            f'--sx127x-air-nodes={len(names)}',
             f'--sx127x-air-port={port}',
             f'--sx127x-air-id={index}',
-            f'--device_id={device_id}',
+            f'--device_id={index + 1}',
             # Each node draws its own random numbers, such as its CSMA-CA slots
-            f'--seed={device_id}',
+            f'--seed={index + 1}',
             f'--eeprom={tmp_path / name}.bin',
         ]
+        for index, name in enumerate(names)
+    ]
 
-    gateway = start_node('gateway', build_dirs[GATEWAY], args(0), open_uart=True)
-    link7 = start_node('link7', build_dirs[LINK7], args(1))
-    push7 = start_node('push7', build_dirs[PUSH7], args(2))
+
+def test_buttons_reach_gateway(build_dirs, start_node, tmp_path: Path):
+    args = node_args([GATEWAY, LINK7, PUSH7], tmp_path)
+    gateway = start_node('gateway', build_dirs[GATEWAY], args[0], open_uart=True)
+    link7 = start_node('link7', build_dirs[LINK7], args[1])
+    push7 = start_node('push7', build_dirs[PUSH7], args[2])
 
     assert gateway.wait_for_line(r'DASH7 gateway ready', timeout=10), 'Gateway did not start'
     assert link7.wait_for_line(r'LINK7 booted', timeout=10), 'LINK7 did not start'
@@ -139,7 +149,8 @@ def test_buttons_reach_gateway(build_dirs, start_node, tmp_path: Path):
             # Button 0 pressed, then released
             for data in (bytes([0, 1, 1]), bytes([0, 0, 0])):
                 frame = gateway.wait_for_frame(
-                    lambda f, uid=uid, data=data: button_file(f, uid, data), timeout=30
+                    lambda f, uid=uid, data=data: holds_file(f, uid, BUTTON_FILE_ID, data),
+                    timeout=30,
                 )
                 assert frame is not None, f'{node.name}: button file {data.hex()} not received'
 
@@ -150,3 +161,18 @@ def test_buttons_reach_gateway(build_dirs, start_node, tmp_path: Path):
                 )
         finally:
             shell.close()
+
+
+def test_pressure_reaches_gateway(build_dirs, start_node, tmp_path: Path):
+    args = node_args([GATEWAY, SENSE7], tmp_path)
+    gateway = start_node('gateway', build_dirs[GATEWAY], args[0], open_uart=True)
+    sense7 = start_node('sense7', build_dirs[SENSE7], args[1])
+
+    assert gateway.wait_for_line(r'DASH7 gateway ready', timeout=10), 'Gateway did not start'
+    assert sense7.wait_for_line(r'SENSE7 booted', timeout=10), 'SENSE7 did not start'
+
+    # Measured every 20 seconds
+    frame = gateway.wait_for_frame(
+        lambda f: holds_file(f, 2, PRESSURE_FILE_ID, PRESSURE_FILE), timeout=50
+    )
+    assert frame is not None, 'Pressure file not received'
