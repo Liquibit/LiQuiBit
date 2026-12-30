@@ -17,7 +17,9 @@ Hardware
 - Semtech SX1276 transceiver on SPI1, used with its PA_BOOST output. The TCXO
   of the module is powered from PH1.
 - 32.768 kHz crystal (LSE), clocking LPTIM1, the system timer, so that the
-  microcontroller enters STOP mode when idle (``CONFIG_PM``)
+  microcontroller enters STOP mode when idle (``CONFIG_PM``). The board
+  does not start without it: the clock driver waits for the crystal at boot,
+  before the watchdog is started. A reset would only start the same wait again.
 - One white LED, three push buttons
 - Texas Instruments HDC1080 temperature and humidity sensor (I2C address 0x40)
 - Vishay VEML7700 ambient light sensor (I2C address 0x10)

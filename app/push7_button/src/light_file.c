@@ -19,6 +19,7 @@
 
 #include <zephyr/device.h>
 #include <zephyr/devicetree.h>
+#include <zephyr/drivers/i2c.h>
 #include <zephyr/drivers/sensor.h>
 #include <zephyr/drivers/sensor/veml7700.h>
 #include <zephyr/kernel.h>
@@ -74,6 +75,8 @@ LOG_MODULE_DECLARE(push7_button, LOG_LEVEL_INF);
 #if DT_HAS_COMPAT_STATUS_OKAY(vishay_veml7700) && defined(CONFIG_VEML7700)
 #define HAS_VEML7700 1
 static const struct device *const veml7700 = DEVICE_DT_GET_ONE(vishay_veml7700);
+static const struct device *const veml7700_bus =
+	DEVICE_DT_GET(DT_BUS(DT_COMPAT_GET_ANY_STATUS_OKAY(vishay_veml7700)));
 #else
 #define HAS_VEML7700 0
 #endif
@@ -219,16 +222,21 @@ static void apply_settings(void)
 	atomic_set(&settings, (atomic_val_t)(gain | (it << 8)));
 }
 
+static bool measurement_enabled(void)
+{
+	return (light_config_file_cached.enabled != 0U) && light_config_file_transmit_state;
+}
+
 static bool detection_active(void)
 {
-	return (light_config_file_cached.enabled != 0U) &&
-	       (light_config_file_cached.light_detection_mode != 0U) &&
-	       light_config_file_transmit_state;
+	return measurement_enabled() && (light_config_file_cached.light_detection_mode != 0U);
 }
 
 static void schedule_measurement(void)
 {
-	if (light_config_file_cached.interval == 0U) {
+	/* Also called at the end of a measurement, the sensor may be disabled by then */
+	if ((!measurement_enabled() && !test_mode_state) ||
+	    (light_config_file_cached.interval == 0U)) {
 		return;
 	}
 
@@ -249,7 +257,9 @@ static int read_sensor(uint8_t gain, uint8_t it, uint16_t *counts)
 	struct sensor_value value = {0};
 	int ret;
 
-	if (!device_is_ready(veml7700)) {
+	/* A sensor which did not answer at boot may do so now */
+	if (!device_is_ready(veml7700) && (device_init(veml7700) != 0)) {
+		(void)i2c_recover_bus(veml7700_bus);
 		return -ENODEV;
 	}
 
@@ -270,6 +280,8 @@ static int read_sensor(uint8_t gain, uint8_t it, uint16_t *counts)
 					 &value);
 	}
 	if (ret != 0) {
+		/* A sensor which was read during a reset can keep SDA low */
+		(void)i2c_recover_bus(veml7700_bus);
 		return ret;
 	}
 
@@ -334,7 +346,9 @@ static void write_light_file(uint16_t counts, uint8_t gain, uint8_t it, uint32_t
 		.threshold_low_triggered = low ? 1U : 0U,
 	};
 
-	(void)d7_file_write(LIGHT_FILE_ID, &light_file, sizeof(light_file));
+	if (d7_file_write(LIGHT_FILE_ID, &light_file, sizeof(light_file)) != 0) {
+		schedule_measurement();
+	}
 }
 
 static void handle_check(uint16_t counts, uint8_t gain, uint8_t it)
@@ -400,8 +414,7 @@ static void result_task(void *arg)
 		if (err == 0) {
 			/* Writing the file transmits it and schedules the next measurement */
 			write_light_file(counts, gain, it, PERIODIC_LUX_SCALE, false, false);
-		} else if ((light_config_file_cached.enabled != 0U) &&
-			   light_config_file_transmit_state) {
+		} else {
 			schedule_measurement();
 		}
 	}
@@ -440,7 +453,7 @@ static void check_task(void *arg)
 
 static void update_schedule(void)
 {
-	if ((light_config_file_cached.enabled != 0U) && light_config_file_transmit_state) {
+	if (measurement_enabled()) {
 		schedule_measurement();
 	} else {
 		(void)timer_cancel_task(&measurement_task);
@@ -543,9 +556,7 @@ void light_file_set_test_mode(bool enable)
 		schedule_measurement();
 	} else {
 		read_config();
-		if ((light_config_file_cached.enabled != 0U) && light_config_file_transmit_state) {
-			schedule_measurement();
-		}
+		schedule_measurement();
 	}
 }
 

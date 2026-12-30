@@ -47,6 +47,12 @@ LOG_MODULE_DECLARE(push7_button, LOG_LEVEL_INF);
 #define SERIN_LATCH_US     600
 #define DOCI_CLEAR_US      500
 
+/*
+ * Shortest time between two detections in seconds, also for a configured blind time of 0: without
+ * it, a detector that keeps DOCI high would be handled again and again without a pause
+ */
+#define BLIND_TIME_MIN 1U
+
 static const struct gpio_dt_spec serin = GPIO_DT_SPEC_GET(PYD1598_NODE, serin_gpios);
 static const struct gpio_dt_spec doci = GPIO_DT_SPEC_GET(PYD1598_NODE, doci_gpios);
 static const struct gpio_dt_spec supply = GPIO_DT_SPEC_GET_OR(PYD1598_NODE, supply_gpios, {0});
@@ -59,6 +65,8 @@ static bool present;
 static bool enabled;
 /* The first event after enabling the detector is ignored */
 static bool booted;
+/* Motion is reported, its end is not yet */
+static bool motion_active;
 
 static uint32_t build_config(uint8_t filter_source, uint8_t window_time, uint8_t pulse_counter,
 			     uint8_t threshold)
@@ -93,27 +101,45 @@ static void write_config(uint32_t config)
 	k_busy_wait(SERIN_LATCH_US);
 }
 
+static void process_interrupt(void *arg);
+static void reset_doci(void *arg);
+
+/* At the end of the blind time, or when it is cut short */
+static void end_motion(void)
+{
+	(void)timer_cancel_task(&reset_doci);
+
+	if (motion_active) {
+		motion_active = false;
+		if (motion_cb != NULL) {
+			motion_cb(false);
+		}
+	}
+}
+
 static void reset_doci(void *arg)
 {
 	ARG_UNUSED(arg);
 
-	/* End of the blind time after a detection */
-	if ((motion_cb != NULL) && booted) {
-		motion_cb(false);
-	}
+	end_motion();
 
 	(void)gpio_pin_interrupt_configure_dt(&doci, GPIO_INT_DISABLE);
 	(void)gpio_pin_configure_dt(&doci, GPIO_OUTPUT_INACTIVE);
 	k_busy_wait(DOCI_CLEAR_US);
 	(void)gpio_pin_configure_dt(&doci, GPIO_INPUT);
 	(void)gpio_pin_interrupt_configure_dt(&doci, GPIO_INT_EDGE_TO_ACTIVE);
+
+	/* Motion before the interrupt was enabled gives no edge: the detector keeps DOCI high */
+	if (gpio_pin_get_dt(&doci) > 0) {
+		(void)sched_post_task(&process_interrupt);
+	}
 }
 
 static void process_interrupt(void *arg)
 {
 	ARG_UNUSED(arg);
 
-	if (!enabled) {
+	if (!enabled || motion_active) {
 		return;
 	}
 
@@ -124,6 +150,7 @@ static void process_interrupt(void *arg)
 
 	if (gpio_pin_get_dt(&doci) > 0) {
 		LOG_DBG("Motion detected");
+		motion_active = true;
 		if (motion_cb != NULL) {
 			motion_cb(true);
 		}
@@ -193,7 +220,7 @@ void pyd1598_set_settings(uint8_t filter_source, uint8_t window_time, uint8_t pu
 {
 	uint32_t config = build_config(filter_source, window_time, pulse_counter, threshold);
 
-	blind_time_sec = blind_time;
+	blind_time_sec = MAX(blind_time, BLIND_TIME_MIN);
 
 	if (config != current_config) {
 		current_config = config;
@@ -218,7 +245,7 @@ void pyd1598_set_state(bool enable)
 		configure();
 	} else {
 		(void)gpio_pin_interrupt_configure_dt(&doci, GPIO_INT_DISABLE);
-		(void)timer_cancel_task(&reset_doci);
+		end_motion();
 		(void)gpio_pin_configure_dt(&doci, GPIO_INPUT);
 		(void)gpio_pin_set_dt(&serin, 0);
 		if (supply.port != NULL) {

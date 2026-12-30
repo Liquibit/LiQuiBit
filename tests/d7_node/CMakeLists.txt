@@ -6,10 +6,15 @@ cmake_minimum_required(VERSION 3.28.0)
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(d7_node_test)
 
+set(push7_button_dir ${CMAKE_CURRENT_SOURCE_DIR}/../../app/push7_button/src)
+
 target_sources(app PRIVATE
   src/main.c
+  src/pyd1598.c
+  ${push7_button_dir}/pyd1598.c
 )
 target_include_directories(app PRIVATE
+  ${push7_button_dir}
   # Channel classes, in phy.h
   ${ZEPHYR_SUB_IOT_MODULE_DIR}/stack/modules/d7ap
 )

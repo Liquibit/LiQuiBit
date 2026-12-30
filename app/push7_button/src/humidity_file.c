@@ -14,6 +14,7 @@
 
 #include <zephyr/device.h>
 #include <zephyr/devicetree.h>
+#include <zephyr/drivers/i2c.h>
 #include <zephyr/drivers/sensor.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
@@ -37,6 +38,8 @@ LOG_MODULE_DECLARE(push7_button, LOG_LEVEL_INF);
 #if DT_HAS_COMPAT_STATUS_OKAY(ti_hdc) && defined(CONFIG_TI_HDC)
 #define HAS_HDC 1
 static const struct device *const hdc = DEVICE_DT_GET_ONE(ti_hdc);
+static const struct device *const hdc_bus =
+	DEVICE_DT_GET(DT_BUS(DT_COMPAT_GET_ANY_STATUS_OKAY(ti_hdc)));
 #else
 #define HAS_HDC 0
 #endif
@@ -89,9 +92,16 @@ static void queue_config(void)
 				    sizeof(humidity_config_file_cached));
 }
 
+static bool measurement_enabled(void)
+{
+	return (humidity_config_file_cached.enabled != 0U) && humidity_file_transmit_state;
+}
+
 static void schedule_measurement(void)
 {
-	if (humidity_config_file_cached.interval == 0U) {
+	/* Also called at the end of a measurement, the sensor may be disabled by then */
+	if ((!measurement_enabled() && !test_mode_state) ||
+	    (humidity_config_file_cached.interval == 0U)) {
 		return;
 	}
 
@@ -116,7 +126,9 @@ static int read_sensor(struct humidity_file *humidity_file)
 	struct sensor_value humidity;
 	int ret;
 
-	if (!device_is_ready(hdc)) {
+	/* A sensor which did not answer at boot may do so now */
+	if (!device_is_ready(hdc) && (device_init(hdc) != 0)) {
+		(void)i2c_recover_bus(hdc_bus);
 		return -ENODEV;
 	}
 
@@ -128,6 +140,8 @@ static int read_sensor(struct humidity_file *humidity_file)
 		ret = sensor_channel_get(hdc, SENSOR_CHAN_HUMIDITY, &humidity);
 	}
 	if (ret != 0) {
+		/* A sensor which was read during a reset can keep SDA low */
+		(void)i2c_recover_bus(hdc_bus);
 		return ret;
 	}
 
@@ -157,14 +171,14 @@ static void result_task(void *arg)
 
 	if (err != 0) {
 		LOG_ERR("Humidity measurement failed (%d)", err);
-		if ((humidity_config_file_cached.enabled != 0U) && humidity_file_transmit_state) {
-			schedule_measurement();
-		}
+		schedule_measurement();
 		return;
 	}
 
 	/* Writing the file transmits it and schedules the next measurement */
-	(void)d7_file_write(HUMIDITY_FILE_ID, &humidity_file, sizeof(humidity_file));
+	if (d7_file_write(HUMIDITY_FILE_ID, &humidity_file, sizeof(humidity_file)) != 0) {
+		schedule_measurement();
+	}
 }
 
 static void measure_handler(struct k_work *work)
@@ -199,7 +213,7 @@ static void file_modified_callback(uint8_t file_id)
 	if (file_id == HUMIDITY_CONFIG_FILE_ID) {
 		read_config();
 
-		if ((humidity_config_file_cached.enabled != 0U) && humidity_file_transmit_state) {
+		if (measurement_enabled()) {
 			schedule_measurement();
 		} else {
 			(void)timer_cancel_task(&measurement_task);
@@ -263,9 +277,7 @@ void humidity_file_set_measure_state(bool enable)
 	humidity_file_transmit_state = enable;
 	humidity_config_file_transmit_state = enable;
 
-	if ((humidity_config_file_cached.enabled != 0U) && humidity_file_transmit_state) {
-		schedule_measurement();
-	}
+	schedule_measurement();
 }
 
 void humidity_file_set_test_mode(bool enable)
@@ -284,10 +296,7 @@ void humidity_file_set_test_mode(bool enable)
 		schedule_measurement();
 	} else {
 		read_config();
-		if ((humidity_config_file_cached.enabled != 0U) &&
-		    humidity_config_file_transmit_state) {
-			schedule_measurement();
-		}
+		schedule_measurement();
 	}
 }
 
